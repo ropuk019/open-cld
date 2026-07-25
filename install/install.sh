@@ -46,20 +46,44 @@ no_modify_path=false
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        -h|--help) usage; exit 0 ;;
-        --no-modify-path) no_modify_path=true; shift ;;
-        *) echo -e "${ORANGE}Unknown option: $1${NC}" >&2; usage >&2; exit 2 ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        --no-modify-path)
+            no_modify_path=true
+            shift
+            ;;
+        *)
+            echo -e "${ORANGE}Unknown option: $1${NC}" >&2
+            usage >&2
+            exit 2
+            ;;
     esac
 done
 
-info()  { printf "${MUTED}  →${NC} %s\n" "$1"; }
-ok()    { printf "${GREEN}  ✓${NC} %s\n" "$1"; }
-warn()  { printf "${YELLOW}  !${NC} %s\n" "$1"; }
-fail()  { printf "${RED}  ✗${NC} %s\n" "$1" >&2; }
+info() {
+    printf "${MUTED}  →${NC} %s\n" "$1"
+}
+
+ok() {
+    printf "${GREEN}  ✓${NC} %s\n" "$1"
+}
+
+warn() {
+    printf "${YELLOW}  !${NC} %s\n" "$1"
+}
+
+fail() {
+    printf "${RED}  ✗${NC} %s\n" "$1" >&2
+}
 
 show_banner() {
-    local tw=$(tput cols 2>/dev/null || echo 80)
+    local tw
+    tw=$(tput cols 2>/dev/null || echo 80)
+
     echo ""
+
     if [ "$tw" -ge 70 ] 2>/dev/null; then
         echo -e "${CYAN}   ██████╗ ██╗     ██████╗ ${NC}"
         echo -e "${CYAN}  ██╔════╝ ██║     ██╔══██╗${NC}"
@@ -75,54 +99,206 @@ show_banner() {
         echo -e "${CYAN}█     █   █  █${NC}"
         echo -e "${CYAN}▀▀▀▀▀ ▀▀▀ ▀▀▀${NC}"
     fi
+
     echo ""
 }
 
+# ------------------------------------------------------------
+# Node.js Installation
+# ------------------------------------------------------------
+
+install_nodejs() {
+    info "Node.js not found. Detecting operating system..."
+
+    # --------------------------------------------------------
+    # Termux
+    # --------------------------------------------------------
+    if [ -n "${PREFIX:-}" ] && [ -d "${PREFIX:-}" ] && command -v pkg &>/dev/null; then
+        info "Detected Termux"
+
+        pkg update -y
+        pkg install -y nodejs
+
+    # --------------------------------------------------------
+    # macOS
+    # --------------------------------------------------------
+    elif [[ "$(uname -s)" == "Darwin" ]]; then
+        info "Detected macOS"
+
+        if command -v brew &>/dev/null; then
+            info "Installing Node.js with Homebrew..."
+            brew install node
+        else
+            fail "Homebrew is not installed."
+            echo ""
+            echo -e "  Install Homebrew first:"
+            echo -e "  ${YELLOW}https://brew.sh${NC}"
+            echo ""
+            exit 1
+        fi
+
+    # --------------------------------------------------------
+    # Linux
+    # --------------------------------------------------------
+    elif [[ "$(uname -s)" == "Linux" ]]; then
+
+        # Debian / Ubuntu / Kali / Linux Mint / Pop!_OS
+        if command -v apt-get &>/dev/null; then
+            info "Detected Debian-based Linux"
+            info "Installing Node.js..."
+
+            if command -v sudo &>/dev/null; then
+                sudo apt-get update -y
+                sudo apt-get install -y nodejs npm
+            else
+                apt-get update -y
+                apt-get install -y nodejs npm
+            fi
+
+        # Arch Linux / Manjaro
+        elif command -v pacman &>/dev/null; then
+            info "Detected Arch-based Linux"
+            info "Installing Node.js..."
+
+            if command -v sudo &>/dev/null; then
+                sudo pacman -Sy --noconfirm nodejs npm
+            else
+                pacman -Sy --noconfirm nodejs npm
+            fi
+
+        # Fedora / RHEL / Rocky / AlmaLinux
+        elif command -v dnf &>/dev/null; then
+            info "Detected DNF-based Linux"
+            info "Installing Node.js..."
+
+            if command -v sudo &>/dev/null; then
+                sudo dnf install -y nodejs npm
+            else
+                dnf install -y nodejs npm
+            fi
+
+        # Older Fedora / CentOS / RHEL
+        elif command -v yum &>/dev/null; then
+            info "Detected YUM-based Linux"
+            info "Installing Node.js..."
+
+            if command -v sudo &>/dev/null; then
+                sudo yum install -y nodejs npm
+            else
+                yum install -y nodejs npm
+            fi
+
+        # Alpine Linux
+        elif command -v apk &>/dev/null; then
+            info "Detected Alpine Linux"
+            info "Installing Node.js..."
+
+            if command -v sudo &>/dev/null; then
+                sudo apk add --no-cache nodejs npm
+            else
+                apk add --no-cache nodejs npm
+            fi
+
+        else
+            fail "Could not detect a supported Linux package manager."
+            echo ""
+            echo -e "  Please install Node.js manually and run the installer again."
+            echo ""
+            exit 1
+        fi
+
+    else
+        fail "Unsupported operating system: $(uname -s)"
+        exit 1
+    fi
+}
+
+# ------------------------------------------------------------
+# Prerequisites
+# ------------------------------------------------------------
+
 check_prerequisites() {
+
+    # Automatically install Node.js if missing
     if ! command -v node &>/dev/null; then
-        fail "Node.js not found"
+        install_nodejs
+    fi
+
+    # Verify Node.js exists after installation
+    if ! command -v node &>/dev/null; then
+        fail "Node.js installation failed."
         echo ""
-        echo -e "  Install it first:"
-        echo -e "    ${YELLOW}pkg install nodejs${NC}     # Termux"
-        echo -e "    ${YELLOW}apt install nodejs${NC}     # Debian/Ubuntu"
-        echo -e "    ${YELLOW}brew install node${NC}      # macOS"
+        echo -e "  Please install Node.js manually and run the installer again."
         echo ""
         exit 1
     fi
+
+    # Check Node.js version
     local version major minor
     version=$(node -p "process.versions.node")
     major=${version%%.*}
     minor=$(printf '%s' "$version" | cut -d'.' -f2)
+
     if [ "$major" -lt 18 ] || { [ "$major" -eq 18 ] && [ "$minor" -lt 18 ]; }; then
         fail "Node.js 18.18+ required. Current: $(node -v)"
+        echo ""
+
+        if [[ "$(uname -s)" == "Darwin" ]] && command -v brew &>/dev/null; then
+            echo -e "  Try updating with: ${YELLOW}brew upgrade node${NC}"
+        elif [ -n "${PREFIX:-}" ] && command -v pkg &>/dev/null; then
+            echo -e "  Try updating with: ${YELLOW}pkg upgrade nodejs${NC}"
+        else
+            echo -e "  Please install a newer Node.js version."
+        fi
+
+        echo ""
         exit 1
     fi
+
     ok "Node.js $(node -v)"
 
+    # Check download tool
     if command -v curl &>/dev/null; then
         DOWNLOAD="curl -fsSL"
     elif command -v wget &>/dev/null; then
         DOWNLOAD="wget -qO-"
     else
         fail "Need curl or wget."
+
+        echo ""
+        echo -e "  Install curl or wget and run the installer again."
+        echo ""
+
         exit 1
     fi
+
     ok "Download tool ready"
 }
+
+# ------------------------------------------------------------
+# Directory Setup
+# ------------------------------------------------------------
 
 setup_directories() {
     mkdir -p "${INSTALL_DIR}"
     chmod 700 "${INSTALL_DIR}" 2>/dev/null || true
+
     for d in system skills plugins exports benchmarks; do
         mkdir -p "${INSTALL_DIR}/${d}"
         chmod 700 "${INSTALL_DIR}/${d}" 2>/dev/null || true
     done
+
     mkdir -p "${BIN_DIR}"
+
     ok "Directory structure ready"
 }
 
+# ------------------------------------------------------------
+# Default System Prompt
+# ------------------------------------------------------------
+
 write_default_prompt() {
-    cat > "$SYSTEM_PROMPT_FILE" << 'EOF'
+    cat > "$SYSTEM_PROMPT_FILE" <<'EOF'
 # CLD
 
 You are a terminal coding agent. Complete the requested task, inspect evidence before editing, preserve project conventions, use tools safely, run relevant tests, and report verified results.
@@ -134,47 +310,71 @@ You are a terminal coding agent. Complete the requested task, inspect evidence b
 - Never expose secrets.
 - State unresolved limitations accurately.
 EOF
+
     chmod 600 "$SYSTEM_PROMPT_FILE"
 }
 
+# ------------------------------------------------------------
+# Install Files
+# ------------------------------------------------------------
+
 install_files() {
     local cli_tmp="${CLI_FILE}.tmp.$$"
+
     info "Downloading cld.js..."
+
     if ! $DOWNLOAD "${RAW_BASE}/main/cld.js" > "$cli_tmp"; then
         rm -f "$cli_tmp"
         fail "Failed to download cld.js"
         exit 1
     fi
+
     if ! head -n 1 "$cli_tmp" | grep -q '^#!/usr/bin/env node'; then
         rm -f "$cli_tmp"
         fail "Downloaded CLI failed validation"
         exit 1
     fi
+
     chmod 700 "$cli_tmp"
     mv -f "$cli_tmp" "$CLI_FILE"
+
     ok "cld.js installed"
 
     if [ -s "$SYSTEM_PROMPT_FILE" ]; then
         ok "Keeping existing systemprompt.md"
     else
         local prompt_tmp="${SYSTEM_PROMPT_FILE}.tmp.$$"
+
         info "Downloading systemprompt.md..."
+
         if $DOWNLOAD "${RAW_BASE}/systemprompt.md" > "$prompt_tmp" 2>/dev/null && [ -s "$prompt_tmp" ]; then
             chmod 600 "$prompt_tmp"
             mv -f "$prompt_tmp" "$SYSTEM_PROMPT_FILE"
+
             ok "systemprompt.md installed"
         else
             rm -f "$prompt_tmp"
+
             warn "Using built-in default system prompt"
+
             write_default_prompt
         fi
     fi
 }
 
+# ------------------------------------------------------------
+# Create Symlink
+# ------------------------------------------------------------
+
 create_symlink() {
     ln -sf "$CLI_FILE" "$SYMLINK"
+
     ok "Symlink: ${SYMLINK} → cld.js"
 }
+
+# ------------------------------------------------------------
+# Configure PATH
+# ------------------------------------------------------------
 
 configure_path() {
     if [ "$no_modify_path" = true ]; then
@@ -182,7 +382,9 @@ configure_path() {
         return
     fi
 
-    local shell_name=$(basename "${SHELL:-/bin/bash}")
+    local shell_name
+    shell_name=$(basename "${SHELL:-/bin/bash}")
+
     local configs=""
     local line=""
 
@@ -191,10 +393,12 @@ configure_path() {
             configs="$HOME/.config/fish/config.fish"
             line="fish_add_path $BIN_DIR"
             ;;
+
         zsh)
             configs="${ZDOTDIR:-$HOME}/.zshrc"
             line="export PATH=\"$BIN_DIR:\$PATH\""
             ;;
+
         *)
             configs="$HOME/.bashrc $HOME/.profile"
             line="export PATH=\"$BIN_DIR:\$PATH\""
@@ -202,16 +406,20 @@ configure_path() {
     esac
 
     local done=false
+
     for cf in $configs; do
         if [ -f "$cf" ]; then
+
             if ! grep -qxF "$line" "$cf" 2>/dev/null; then
                 echo "" >> "$cf"
                 echo "# CLD" >> "$cf"
                 echo "$line" >> "$cf"
+
                 ok "Added to ${cf}"
             else
                 ok "Already in ${cf}"
             fi
+
             done=true
             break
         fi
@@ -220,15 +428,22 @@ configure_path() {
     if [ "$done" = false ]; then
         echo "# CLD" >> "$HOME/.profile"
         echo "$line" >> "$HOME/.profile"
+
         ok "Created ~/.profile with PATH entry"
     fi
 }
 
+# ------------------------------------------------------------
+# Post Install
+# ------------------------------------------------------------
+
 post_install() {
     local in_path=false
+
     echo "$PATH" | tr ':' '\n' | grep -qxF "$BIN_DIR" && in_path=true
 
     echo ""
+
     if $in_path; then
         echo -e "${GREEN}${BOLD}  CLD is ready!${NC}"
         echo ""
@@ -242,13 +457,19 @@ post_install() {
         echo ""
         echo -e "  ${MUTED}Or restart your terminal.${NC}"
     fi
+
     echo -e "  Prompt: ${MUTED}~/.cld/system/systemprompt.md${NC}"
     echo ""
     echo -e "${MUTED}  Docs: https://github.com/${REPO_OWNER}/${REPO_NAME}${NC}"
     echo ""
 }
 
+# ------------------------------------------------------------
+# Main
+# ------------------------------------------------------------
+
 show_banner
+
 echo -e "${BOLD}${APP_NAME} Installer${NC}"
 echo -e "${MUTED}${APP_DESC}${NC}"
 echo ""
