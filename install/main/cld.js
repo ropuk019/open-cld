@@ -627,43 +627,35 @@ async function executeTool(name, args, config, rl) {
   console.log(`${c.yellow}   ${cmd}${c.reset}`);
   console.log('');
 
-  // Pause the main readline interface so the chatLoop
-  // does not consume the approval input.
+  // Pause the main CLD readline interface.
   rl.pause();
 
-  const answer = await new Promise((resolve) => {
-    const stdin = process.stdin;
-    let input = '';
-
-    process.stdout.write(
-      `${c.brightYellow}Approve once? [y/N]: ${c.reset}`
-    );
-
-    const onData = (chunk) => {
-      input += chunk.toString();
-
-      // Wait until Enter is pressed.
-      if (!/[\r\n]/.test(input)) return;
-
-      // Remove Enter/newline characters.
-      const value = input
-        .replace(/[\r\n]+$/, '')
-        .trim()
-        .toLowerCase();
-
-      stdin.removeListener('data', onData);
-
-      process.stdout.write('\n');
-
-      resolve(value);
-    };
-
-    stdin.resume();
-    stdin.on('data', onData);
+  // Create a temporary readline interface dedicated
+  // to this single approval request.
+  const approvalRl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout,
+    terminal: true,
   });
 
-  // Resume the main readline interface.
-  rl.resume();
+  let answer;
+
+  try {
+    answer = await new Promise((resolve) => {
+      approvalRl.question(
+        `${c.brightYellow}Approve once? [y/N]: ${c.reset}`,
+        (input) => {
+          resolve(input.trim().toLowerCase());
+        }
+      );
+    });
+  } finally {
+    // Always close the temporary approval interface.
+    approvalRl.close();
+
+    // Resume the main CLD readline interface.
+    rl.resume();
+  }
 
   if (answer !== 'y' && answer !== 'yes') {
     return 'User denied command execution.';
@@ -672,7 +664,7 @@ async function executeTool(name, args, config, rl) {
   console.log(
     `${c.brightGreen}✓ Command approved.${c.reset}`
   );
-}
+        }
         const env = { ...process.env };
         delete env.OPENROUTER_API_KEY;
         try {
@@ -688,8 +680,7 @@ async function executeTool(name, args, config, rl) {
           return truncateOutput(`Exit code ${error.status ?? 'unknown'}\nSTDOUT:\n${error.stdout || ''}\nSTDERR:\n${error.stderr || error.message}`);
         }
       }
-
-      case 'list_files': {
+        case 'list_files': {
         const dp = resolveToolPath(args.dir_path || '.');
         if (!await authorizePath(dp, false, config, rl)) return 'User denied external directory read.';
         if (!fs.existsSync(dp) || !fs.statSync(dp).isDirectory()) return `Error: Directory not found: ${dp}`;
