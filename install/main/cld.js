@@ -620,11 +620,59 @@ async function executeTool(name, args, config, rl) {
         const autoApproved = config.permissions.autoApproveTools.includes('execute_command');
         const needsApproval = args.requires_approval === true || (destructive && !config.permissions.allowDestructive) || (!destructive && !isSafeCommand(cmd) && !autoApproved);
         if (needsApproval) {
-          console.log(`\n${destructive ? c.brightRed : c.brightYellow}⚠ Command approval required${c.reset}`);
-          console.log(`${c.yellow}   ${cmd}${c.reset}\n`);
-          const answer = await askUser(rl, 'Approve once? [y/N]: ');
-          if (answer.trim().toLowerCase() !== 'y') return 'User denied command execution.';
-        }
+  console.log('');
+  console.log(
+    `${destructive ? c.brightRed : c.brightYellow}⚠ Command approval required${c.reset}`
+  );
+  console.log(`${c.yellow}   ${cmd}${c.reset}`);
+  console.log('');
+
+  // Pause the main readline interface so the chatLoop
+  // does not consume the approval input.
+  rl.pause();
+
+  const answer = await new Promise((resolve) => {
+    const stdin = process.stdin;
+    let input = '';
+
+    process.stdout.write(
+      `${c.brightYellow}Approve once? [y/N]: ${c.reset}`
+    );
+
+    const onData = (chunk) => {
+      input += chunk.toString();
+
+      // Wait until Enter is pressed.
+      if (!/[\r\n]/.test(input)) return;
+
+      // Remove Enter/newline characters.
+      const value = input
+        .replace(/[\r\n]+$/, '')
+        .trim()
+        .toLowerCase();
+
+      stdin.removeListener('data', onData);
+
+      process.stdout.write('\n');
+
+      resolve(value);
+    };
+
+    stdin.resume();
+    stdin.on('data', onData);
+  });
+
+  // Resume the main readline interface.
+  rl.resume();
+
+  if (answer !== 'y' && answer !== 'yes') {
+    return 'User denied command execution.';
+  }
+
+  console.log(
+    `${c.brightGreen}✓ Command approved.${c.reset}`
+  );
+}
         const env = { ...process.env };
         delete env.OPENROUTER_API_KEY;
         try {
