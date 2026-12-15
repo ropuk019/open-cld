@@ -1,7 +1,7 @@
 {
   "name": "open-cld",
-  "version": "3.0.0",
-  "description": "CLD — a compact, zero-dependency terminal coding agent powered by OpenRouter.",
+  "version": "4.0.0",
+  "description": "CLD — a compact, zero-dependency terminal coding agent with custom model connectors, OpenCode sync, free-model discovery, skills, plugins, and MCP.",
   "main": "main/cld.js",
   "bin": {
     "cld": "./main/cld.js"
@@ -13,12 +13,15 @@
   ],
   "keywords": [
     "claude-code",
+    "opencode",
     "openrouter",
+    "azure-openai",
     "coding-agent",
     "cli",
     "ai",
     "agent-loop",
-    "recursive-agent"
+    "mcp",
+    "free-models"
   ],
   "license": "MIT",
   "engines": {

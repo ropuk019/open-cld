@@ -45,7 +45,7 @@ test('package executable and version work without setup', () => {
   assert.equal(fs.existsSync(cli), true);
   assert.equal(fs.statSync(cli).mode & 0o111, 0o111);
   const output = execFileSync(process.execPath, [cli, '--version'], { encoding: 'utf8', env: { ...process.env, HOME: sandbox } });
-  assert.match(output, /^CLD v3\.0\.0/m);
+  assert.match(output, /^CLD v4\.0\.0/m);
 });
 
 test('slash metadata has unique exact names and advertised handlers', () => {
@@ -82,7 +82,7 @@ test('file tools enforce exact edits, ranges, overwrite, and external approval',
     assert.match(result, /Wrote/u);
     result = await cld.executeTool('write_file', { file_path: 'a.txt', content: 'replace' }, config, approvingReadline());
     assert.match(result, /overwrite=true/u);
-    result = await cld.executeTool('read_file', { file_path: 'a.txt', offset: 1, limit: 1 }, config, approvingReadline());
+    result = await cld.executeTool('read_file', { file_path: 'a.txt', offset: 2, limit: 1 }, config, approvingReadline());
     assert.match(result, /two/u);
     assert.doesNotMatch(result, /three/u);
     result = await cld.executeTool('edit_file', { file_path: 'a.txt', old_string: 'two', new_string: 'TWO' }, config, approvingReadline());
@@ -201,5 +201,5 @@ test('installer uses lowercase paths, preserves prompt, and creates a runnable s
   assert.equal(reinstall.status, 0, reinstall.stderr || reinstall.stdout);
   assert.equal(fs.readFileSync(promptFile, 'utf8'), 'custom prompt\n');
   const output = execFileSync(path.join(home, '.local', 'bin', 'cld'), ['--version'], { encoding: 'utf8', env: { ...process.env, HOME: home } });
-  assert.match(output, /CLD v3\.0\.0/u);
+  assert.match(output, /CLD v4\.0\.0/u);
 });
